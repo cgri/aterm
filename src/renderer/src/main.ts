@@ -370,8 +370,6 @@ async function boot(): Promise<void> {
   activate(state.activeTabId ?? order[0], { start: false, reveal: false })
   render()
   void refreshClaudeTitles()
-  // Except after an update: that restart was aterm's, not the user's.
-  if (state.resumeAfterUpdate) void resumeAfterUpdate(state.resumeAfterUpdate.tabIds)
 
   // The launch's own directory is the exception — it is started and made active,
   // because that is what clicking the entry in Explorer asked for.
@@ -574,9 +572,9 @@ async function closeTab(id: string): Promise<void> {
 
 /**
  * What installing an update does to the tabs, for the update dialog to say. Installing
- * quits aterm, which ends every running tab, and the new version starts them again
- * (`resumeAfterUpdate`) — but whatever a working tab is in the middle of is cut off, and
- * that is named.
+ * quits aterm, which ends every running tab; the new version restores them as
+ * placeholders, like any other start — and whatever a working tab is in the middle of
+ * is cut off, which is named.
  */
 function describeRunningTabs(): string {
   const running = [...panes.values()].filter((p) => p.status === 'running')
@@ -585,8 +583,8 @@ function describeRunningTabs(): string {
 
   let text =
     running.length === 1
-      ? 'The running tab is restarted after the update.'
-      : `The ${running.length} running tabs are restarted after the update.`
+      ? 'The running tab is ended and can be resumed after the update.'
+      : `The ${running.length} running tabs are ended and can be resumed after the update.`
   if (working.length === 1) text += ` "${paneTitle(working[0])}" is still working and would be interrupted.`
   else if (working.length > 1) text += ` ${working.length} of them are still working and would be interrupted.`
   return text
@@ -682,12 +680,66 @@ async function restartTab(id: string): Promise<void> {
   await startPane(pane)
 }
 
+/**
+ * Ends the tab's process and leaves the tab as a restart of aterm would: a placeholder
+ * with no terminal behind it, which Enter or a click resumes. The kill goes through
+ * `restarting`, so the exit puts up no bar and — exit code 0 or not — does not close the
+ * tab. The terminal is disposed rather than kept, because a sleeping tab is meant to cost
+ * nothing, and a start makes a new one, exactly as it does for a restored tab.
+ */
+async function sleepTab(id: string): Promise<void> {
+  const pane = panes.get(id)
+  if (!pane || pane.restarting || pane.status !== 'running') return
+
+  if (isWorking(pane)) {
+    const confirmed = await confirmDialog.ask({
+      message: `"${paneTitle(pane)}" is working. Put it to sleep anyway?`,
+      confirmLabel: 'Sleep'
+    })
+    if (!confirmed) return
+    if (!panes.has(id) || pane.restarting || pane.status !== 'running') return
+  }
+
+  if (pane.reviewId) api.plan.answer(pane.reviewId, { kind: 'pass' })
+  if (pane.textReviewId) api.text.answer(pane.textReviewId, { kind: 'pass' })
+  pane.restarting = true
+  const gone = await api.pty.kill(id)
+  pane.restarting = false
+  if (!panes.has(id)) return
+
+  if (!gone) {
+    pane.status = 'exited'
+    showBar(pane, 'Sleep failed: the process did not end', [{ key: 'Enter', label: 'start again' }])
+    render()
+    return
+  }
+
+  if (activeId === id) searchBar.detach()
+  pane.view?.dispose()
+  pane.view = undefined
+  pane.images?.el.remove()
+  pane.images = undefined
+  pane.status = 'stopped'
+  pane.exitCode = undefined
+  hideBar(pane)
+  // Whether there is something to resume is the transcript's to say, as on restore.
+  const { kind, cwd, claudeSessionId } = pane.tab
+  if (kind === 'claude' && claudeSessionId) {
+    pane.tab.everStarted = await api.sessions.resumable(cwd, claudeSessionId)
+  }
+  if (!panes.has(id)) return
+  updatePlaceholder(pane)
+  render()
+  persist()
+}
+
 function openTabMenu(id: string): void {
   const pane = panes.get(id)
   if (!pane) return
 
   const items: MenuItem[] = [
     { label: 'Restart tab', run: () => void restartTab(id) },
+    ...(pane.status === 'running' ? [{ label: 'Put tab to sleep', run: () => void sleepTab(id) }] : []),
     { label: 'Close tab', run: () => void closeTab(id) },
     {
       label: 'Open folder in Explorer',
@@ -839,8 +891,10 @@ function cycleTab(delta: number): void {
   if (ring.length < 2 || !current) return
   const index = ring.indexOf(current)
   const next = ring[index < 0 ? 0 : (index + delta + ring.length) % ring.length]
+  // Walking past a placeholder only shows it: Ctrl+Tab through a restored bar would
+  // otherwise start every session on the way. Enter starts the one the walk ends on.
   if (next === PAGE_ID) openNewTabPage()
-  else activate(next, { start: true })
+  else activate(next, { start: false })
 }
 
 /**
@@ -1222,33 +1276,6 @@ async function startPane(pane: Pane): Promise<void> {
 function startTeam(pane: Pane): void {
   for (const member of panes.values()) {
     if (member.tab.openedBy === pane.tab.id && member.status === 'stopped') void startPane(member)
-  }
-}
-
-/**
- * Starts the tabs that were running when aterm quit for an update, and only those: a tab
- * that was a placeholder before stays one. The tab in front goes first, the rest in bar
- * order and one at a time — each `claude` brings up every MCP server the user has
- * configured, and a dozen tabs doing that at once bring the machine to a halt. The next
- * one goes once a Claude tab's session has registered, or after `REGISTER_GRACE_MS` when
- * it is held at a question.
- */
-async function resumeAfterUpdate(tabIds: string[]): Promise<void> {
-  const wanted = new Set(tabIds)
-  const queue = order.filter((id) => wanted.has(id))
-  if (activeId && wanted.has(activeId)) queue.sort((a, b) => Number(b === activeId) - Number(a === activeId))
-
-  for (const id of queue) {
-    const pane = panes.get(id)
-    if (!pane || pane.status !== 'stopped') continue
-    await startPane(pane)
-    if (pane.tab.kind !== 'claude') continue
-    const since = Date.now()
-    // Read through a function: TypeScript keeps the narrowing from above across the awaits.
-    const pending = (): boolean => pane.status === 'running' && !pane.registered
-    while (pending() && Date.now() - since < REGISTER_GRACE_MS) {
-      await new Promise((resolve) => setTimeout(resolve, 100))
-    }
   }
 }
 

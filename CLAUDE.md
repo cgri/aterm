@@ -155,15 +155,16 @@ persisted flags — `TabState.everStarted` exists for placeholder wording only.
 - **Restore is lazy.** Restored tabs render as placeholders; the process starts on click or
   Enter, including the tab that was active last. The one exception is a directory the
   launch itself named — that tab is started and made active, because that is what
-  clicking the Explorer entry asked for.
-  **After an update, what ran runs again.** That restart was aterm's, not the user's. When
-  the installer has started, main records the running tabs and the version being installed
-  as `PersistedState.resumeAfterUpdate`; only that version acts on it (`state:load` drops it
-  otherwise, so a failed install does not turn the next ordinary start into a mass resume),
-  and the renderer's first save drops it for good. `resumeAfterUpdate` in `main.ts` starts
-  them one at a time, the active one first, each Claude tab once it has registered or
-  `REGISTER_GRACE_MS` has passed: every `claude` brings up all of the user's MCP servers,
-  and a dozen at once bring the machine to a halt. A tab that was a placeholder stays one.
+  clicking the Explorer entry asked for. An update restores the same way: resuming
+  whatever had run after an install was tried and taken out again — every `claude` brings
+  up all of the user's MCP servers, and the user would rather pick what comes back.
+  **Ctrl+Tab passes placeholders without starting them** (`cycleTab` activates with
+  `start: false`); Enter starts the one the walk ends on. A click on a tab, Ctrl+1…9,
+  Ctrl+Q and the overflow menu still start, because they name one tab on purpose.
+  **A tab can be put to sleep** (`sleepTab`, tab menu): the process is killed through
+  `Pane.restarting`, so the exit neither puts up a bar nor closes the tab on code 0, the
+  terminal is disposed and the tab is back to what a restore makes of it — a placeholder,
+  `everStarted` asked of the transcript again.
   **A tab starts the tabs it opened** (`startTeam`), those that have not run yet. A
   session looking for its team after a restart asks `ListAgents`, which lists only running
   sessions; it took the placeholders' sessions for gone and opened the same tasks again
