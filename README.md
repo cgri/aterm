@@ -40,6 +40,11 @@ update, say. `Ctrl+Shift+R`, or **Restart tab** from the tab's right-click menu,
 its process and resumes the same conversation in the same tab. A tab in the middle of
 an answer asks first.
 
+**Put tab to sleep**, in the same menu, ends the process and leaves the tab as a
+restart of aterm would: a placeholder that resumes the conversation on a click or
+`Enter`. Walking the tabs with `Ctrl+Tab` only shows a placeholder and starts nothing;
+`Enter` starts the one you stop on.
+
 ### `claude` typed by hand counts too
 
 Run `claude` yourself in a PowerShell tab and aterm quietly notes which session that
@@ -83,7 +88,8 @@ portable exe leaves the registry alone and so has no entry.
 When a newer release is out, an arrow appears next to the theme button. Clicking it
 shows the release notes of every version since yours. The installed app downloads the
 installer, checks it against the checksum GitHub publishes, and — once you confirm —
-installs it without a window and starts again; your tabs come back as they were. The
+installs it without a window and starts again; your tabs come back as placeholders,
+the way any restart restores them. The
 portable exe links to the release page instead. aterm asks GitHub at startup and every
 six hours, and nothing else.
 
@@ -103,7 +109,7 @@ behind them.
 | `Ctrl+Shift+T` | New PowerShell tab, straight away |
 | `Ctrl+W` | Close tab |
 | `Ctrl+Shift+R` | Restart tab — a Claude tab resumes its conversation |
-| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab (also `Ctrl+PageDown` / `Ctrl+PageUp`) |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab (also `Ctrl+PageDown` / `Ctrl+PageUp`) — a tab that has not started stays a placeholder |
 | `Ctrl+Q` | Next tab waiting for you (amber) — while none is, the next one at work |
 | `Ctrl+1…9` | Jump to a tab |
 | `Enter` | On a tab that has not started yet: open it |
