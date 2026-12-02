@@ -338,6 +338,7 @@ export class PlanReview {
     this.sub.textContent = opts.previous
       ? `${where}round ${this.round} · ${changed === 0 ? 'unchanged' : changed === 1 ? '1 passage changed' : `${changed} passages changed`}`
       : `${where}round ${this.round}`
+    this.sub.title = this.sub.textContent
     this.showPrevious(opts.previous)
 
     this.open = true
