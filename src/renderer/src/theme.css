@@ -2006,16 +2006,42 @@ body {
 .plan-head {
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--border);
 }
 
+.plan-terminal {
+  flex: none;
+}
+
+/* The titles take what the buttons leave and wrap there: unwrapped, a long heading or
+   target pushed the buttons out of the panel. Clamped, so a very long one cannot eat the
+   panel; the full text is in the tooltips. Where the buttons would leave them less than
+   their minimum, the buttons go to a row of their own below. */
 .plan-titles {
+  flex: 1 1 0;
+  min-width: 20em;
   display: flex;
   flex-direction: column;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.plan-title,
+.plan-sub {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.plan-title {
+  -webkit-line-clamp: 2;
+}
+
+.plan-sub {
+  -webkit-line-clamp: 3;
 }
 
 .plan-title {
@@ -2029,7 +2055,8 @@ body {
 }
 
 .plan-actions {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
+  margin-left: auto;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
