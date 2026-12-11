@@ -3,6 +3,9 @@ import type { ReleaseInfo } from '@shared/types'
 
 const RELEASES_URL = 'https://api.github.com/repos/cgri/aterm/releases?per_page=20'
 
+/** Redirects to the newest release that is neither a draft nor a prerelease. */
+const LATEST_URL = 'https://github.com/cgri/aterm/releases/latest'
+
 /**
  * The installer of a release. GitHub replaces the spaces of an uploaded file name
  * with dots, so `aterm Setup 1.9.0.exe` is listed as `aterm.Setup.1.9.0.exe`.
@@ -38,6 +41,28 @@ interface GitHubRelease {
   draft: boolean
   prerelease: boolean
   assets: GitHubAsset[]
+}
+
+/**
+ * The version of the newest published release, or `undefined` when GitHub could not be
+ * asked. Read off where `/releases/latest` redirects to (`…/releases/tag/v1.35.0`):
+ * that is the website, not the API, so it costs nothing of the API's 60 requests an hour
+ * per IP address — which a whole office behind one proxy shares, and which a conditional
+ * request answered with 304 still counts against when unauthenticated (measured). A HEAD
+ * request, so no page is downloaded.
+ */
+export async function fetchLatestVersion(): Promise<string | undefined> {
+  try {
+    const res = await net.fetch(LATEST_URL, {
+      method: 'HEAD',
+      headers: { 'User-Agent': `aterm/${app.getVersion()}` }
+    })
+    if (!res.ok) return undefined
+    const version = /\/releases\/tag\/v([^/?#]+)$/.exec(res.url)?.[1]
+    return version && parseVersion(version) ? version : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /**

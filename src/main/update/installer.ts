@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { open, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { InstallMode, UpdateCheck, UpdateProgress, UpdateResult } from '@shared/types'
-import { fetchNewerReleases, type Release } from './releases'
+import { compareVersions, fetchLatestVersion, fetchNewerReleases, type Release } from './releases'
 
 /** How often a download reports progress at most. */
 const PROGRESS_INTERVAL_MS = 100
@@ -49,11 +49,32 @@ export function cleanupDownloads(): void {
   }
 }
 
-/** `undefined` when GitHub could not be asked, which says nothing about updates. */
+/** The newest version the release list was last fetched for, see `checkForUpdates`. */
+let listedFor: string | undefined
+
+/**
+ * `undefined` when GitHub could not be asked, which says nothing about updates.
+ *
+ * Cheap enough to run every few minutes: it asks only which version is the newest, and
+ * fetches the release list — notes, installer, digest — from the rate-limited API only
+ * when that is newer than this aterm and not the one the list was last fetched for. If
+ * the newest version cannot be read, the list is fetched as before.
+ */
 export async function checkForUpdates(): Promise<UpdateCheck | undefined> {
   const current = process.env[VERSION_OVERRIDE] || app.getVersion()
+  const latest = await fetchLatestVersion()
+  if (latest && compareVersions(latest, current) <= 0) {
+    if (!download) releases = []
+    return { current, mode: installMode(), releases: [] }
+  }
+  if (latest && latest === listedFor) {
+    return { current, mode: installMode(), releases: releases.map((r) => r.info) }
+  }
   const found = await fetchNewerReleases(current)
   if (!found) return undefined
+  // Fetched again next time until the newest one carries its installer: the assets of a
+  // release may still be uploading when it is first seen.
+  listedFor = found[0]?.installer?.sha256 ? found[0].info.version : undefined
   // A download in flight keeps the list it started from, so what gets installed is
   // the version the renderer is showing.
   if (!download) releases = found
