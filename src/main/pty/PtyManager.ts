@@ -5,8 +5,17 @@ import { homedir } from 'node:os'
 import * as pty from 'node-pty'
 import type { StartSpec, StartResult } from '@shared/types'
 import { worktreeName } from '@shared/paths'
-import { findConversation, hasTranscript, transcriptWorktree } from '../claude/transcripts'
+import {
+  findConversation,
+  hasTranscript,
+  transcriptWorktree,
+  type ConversationLocation
+} from '../claude/transcripts'
+import { branchExists } from '../util/git'
 import { claudeLaunch, powershellLaunch } from './launchers'
+
+/** A worktree name read from a transcript goes onto the command line, so only plain ones. */
+const WORKTREE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 interface Running {
   proc: pty.IPty
@@ -103,12 +112,7 @@ export class PtyManager extends EventEmitter {
       hasTranscript(cwd, sessionId!)
     if (taken) sessionId = randomUUID()
 
-    // A resumed conversation can be moved into a fresh worktree, and keeps it on every
-    // later resume. One that is in a worktree already must not branch off a second time.
-    const worktree =
-      spec.kind === 'claude' &&
-      Boolean(spec.worktree) &&
-      !(conversation && (worktreeName(launchCwd) || transcriptWorktree(conversation.file)))
+    const worktree = spec.kind === 'claude' ? this.worktreeFor(spec, conversation, launchCwd) : false
 
     const mcpConfig = this.mcpConfig?.(spec.tabId)
     let launch
@@ -175,7 +179,38 @@ export class PtyManager extends EventEmitter {
       settleExit()
     })
 
-    return { ok: true, claudeSessionId: sessionId, resumed: resume, worktree }
+    return { ok: true, claudeSessionId: sessionId, resumed: resume, worktree: worktree !== false }
+  }
+
+  /**
+   * `--worktree` for this start: `true` for a fresh one, a name to bring a removed one
+   * back, `false` for none.
+   *
+   * A resumed conversation can be moved into a fresh worktree, and keeps it on every later
+   * resume, so one that is in a worktree already never branches off a second time. One
+   * whose worktree `/exit` removed gets it back under its old name, whether asked or not:
+   * it was working apart from the checkout, and resuming it there would put it among
+   * whatever else works in it. Removing took its branch along, and only uncommitted work
+   * could have been lost with it — `/exit` removes a worktree with commits only when
+   * told to, and says they go with it. The name is given only while no branch of that
+   * name exists, because `--worktree <name>` resets an existing branch to `HEAD` and its
+   * commits with it (measured in 2.1.345); a branch that is still there, after a worktree
+   * was removed by hand, is left alone and the session gets a fresh worktree beside it.
+   */
+  private worktreeFor(
+    spec: StartSpec,
+    conversation: ConversationLocation | undefined,
+    launchCwd: string
+  ): boolean | string {
+    if (!conversation) return Boolean(spec.worktree)
+    if (worktreeName(launchCwd)) return false
+    const state = transcriptWorktree(conversation.file)
+    if (state.path) return false
+    const removed = state.removed
+    if (removed && WORKTREE_NAME.test(removed.name)) {
+      return removed.branch && branchExists(launchCwd, removed.branch) ? true : removed.name
+    }
+    return Boolean(spec.worktree)
   }
 
   write(tabId: string, data: string): void {

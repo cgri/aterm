@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
@@ -41,5 +41,25 @@ export function isGitRepo(cwd: string): boolean {
     const parent = dirname(dir)
     if (parent === dir) return false
     dir = parent
+  }
+}
+
+/**
+ * Does the repository `cwd` lies in have this local branch? Unknown counts as yes, so a
+ * caller that would otherwise reset the branch errs towards leaving it alone. Synchronous,
+ * for the one rare start that needs it.
+ */
+export function branchExists(cwd: string, branch: string): boolean {
+  try {
+    execFileSync('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], {
+      cwd,
+      timeout: 5_000,
+      windowsHide: true,
+      stdio: 'ignore'
+    })
+    return true
+  } catch (err) {
+    // --verify --quiet exits 1 for a branch that is not there; anything else is unknown.
+    return (err as { status?: number }).status !== 1
   }
 }
