@@ -429,6 +429,18 @@ persisted flags — `TabState.everStarted` exists for placeholder wording only.
   under the project too and resumes such a session there; looking under the worktree
   alone dropped the session from the list. Seen in the folders afterwards (2.1.32x),
   not watched as it happened.
+  **A resumed session can be moved into a fresh worktree** — Shift+Enter or Shift+click
+  in the session list, for a checkout other sessions are working in. `claude --resume
+  <id> --worktree` carries the conversation along, but unlike a new `--worktree` session
+  it keeps the transcript where it was and records the move as a `worktree-state` line;
+  a later plain `--resume` from the original folder goes back into that worktree by
+  itself. So the tab keeps the original folder as its `cwd`, restarts need nothing
+  special, and `transcriptWorktree` is what tells that a conversation has a worktree
+  already, so it never gets a second one (`PtyManager.start`). Measured in 2.1.345,
+  interactively and with `-p`. The page does not decide this on its own, unlike
+  `open_tab`'s `auto`: an old session's work often sits uncommitted in the checkout it
+  ran in, and a worktree starts at `HEAD` without it. It only says so in the hint when
+  the checkout is in use (`checkoutOccupied`, the same test `open_tab` makes).
 - **The tab bar says three things, and only three.** What kind of tab this is (`✳` for an
   agent, `❯` for a shell — `.mark`, faint while no process runs), that something is
   happening (a breath), and whether it concerns the user (a red dot in place of the mark,

@@ -169,6 +169,32 @@ export function findConversation(cwd: string, sessionId: string): ConversationLo
 }
 
 /**
+ * The worktree a conversation was moved into, if it still exists. `claude --resume <id>
+ * --worktree` keeps the transcript where it was and records the move as a
+ * `worktree-state` line; a later plain `--resume` goes back into that worktree by
+ * itself (measured in 2.1.345). The last such line wins, and one that names no
+ * worktree means the session left it.
+ */
+export function transcriptWorktree(file: string): string | undefined {
+  let raw: string
+  try {
+    raw = readFileSync(file, 'utf8')
+  } catch {
+    return undefined
+  }
+  const marker = '"type":"worktree-state"'
+  const at = raw.lastIndexOf(marker)
+  if (at < 0) return undefined
+  const start = raw.lastIndexOf('\n', at) + 1
+  const end = raw.indexOf('\n', at)
+  const entry = parseJson<{ worktreeSession?: { worktreePath?: string } | null }>(
+    raw.slice(start, end < 0 ? undefined : end)
+  )
+  const path = entry?.worktreeSession?.worktreePath
+  return path && existsSync(path) ? path : undefined
+}
+
+/**
  * Does a transcript for this session exist at all, conversation or not, wherever it is
  * filed? Such an id is taken: Claude Code has a file for it, so it must not be handed to
  * `--session-id`.

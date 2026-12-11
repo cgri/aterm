@@ -60,9 +60,9 @@ interface Pane {
   exitCode?: number
   agentRunning: boolean
   /**
-   * Pending request for a fresh git worktree. Deliberately not part of
-   * TabState: it describes the next start, not the tab, and must not survive a
-   * restart — a restored tab would otherwise branch off a second time.
+   * Pending request for a fresh git worktree, for a new session or a resumed one.
+   * Deliberately not part of TabState: it describes the next start, not the tab, and
+   * must not survive a restart — a restored tab would otherwise branch off a second time.
    */
   worktree?: boolean
   /**
@@ -237,7 +237,7 @@ const page = new NewTabPage(paneRoot, {
   start: (kind, cwd, opts) =>
     void createTab(kind, cwd, { worktree: opts?.worktree, beside: besideFor(cwd) }),
   startInFolder: (kind) => void createTabWithPicker(kind),
-  open: (session) => void openSession(session),
+  open: (session, opts) => void openSession(session, opts?.worktree),
   // The page asked for a tab that exists already — it is done, and goes.
   focusTab: (tabId) => {
     leavePage()
@@ -544,11 +544,16 @@ async function closeRequestedTab(request: TabCloseRequest): Promise<TabRequestAn
   return { ok: true, tabId: request.tabId }
 }
 
-async function openSession(session: RecentSession): Promise<void> {
+/**
+ * `worktree` moves the conversation into a fresh worktree, for a checkout other sessions
+ * are working in. Claude Code keeps it there on every later resume, so it is asked once.
+ */
+async function openSession(session: RecentSession, worktree = false): Promise<void> {
   await createTab('claude', session.cwd, {
     claudeSessionId: session.sessionId,
     summary: session.title,
     resume: true,
+    worktree,
     beside: besideFor(session.cwd)
   })
 }
@@ -1353,7 +1358,7 @@ async function launchPane(pane: Pane): Promise<void> {
   }
   // `claude --worktree` registers once `git worktree add` is done, minutes in a large
   // repository. The worktree exists after that; a later restart of this tab reuses it.
-  const creatingWorktree = Boolean(pane.worktree) && !result.resumed
+  const creatingWorktree = Boolean(result.worktree)
   pane.worktree = false
   pane.status = 'running'
   pane.exitCode = undefined

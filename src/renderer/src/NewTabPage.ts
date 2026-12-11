@@ -1,4 +1,4 @@
-import type { RecentSession, TabKind } from '@shared/types'
+import type { CheckoutState, RecentSession, TabKind } from '@shared/types'
 import { icon } from './icons'
 import { projectDir, worktreeName } from '@shared/paths'
 
@@ -7,8 +7,8 @@ export interface NewTabPageHandlers {
   start: (kind: TabKind, cwd: string, opts?: { worktree?: boolean }) => void
   /** Ask for a folder first, then start a tab of this kind there. */
   startInFolder: (kind: TabKind) => void
-  /** Resume the session in a new tab. */
-  open: (session: RecentSession) => void
+  /** Resume the session in a new tab, or in a fresh worktree. */
+  open: (session: RecentSession, opts?: { worktree?: boolean }) => void
   /** The session is already open → switch to it. */
   focusTab: (tabId: string) => void
   /** tabId of the already open session, if there is one. */
@@ -29,6 +29,12 @@ interface Entry {
   run: () => void
   /** Only sessions are what typing moves the selection to. */
   session?: boolean
+  /**
+   * The same in a fresh worktree of `cwd`, by Shift+Enter or Shift+click. Only where
+   * `cwd` turns out to be in git and the session has no worktree yet (`offersAlt`);
+   * anywhere else Shift does what the plain key does.
+   */
+  alt?: { cwd: string; sessionId?: string; run: () => void }
 }
 
 type Column = 'start' | 'sessions'
@@ -59,9 +65,12 @@ export class NewTabPage {
   private readonly sessionsHost: HTMLDivElement
   private readonly sessionsLabel: HTMLDivElement
   private readonly escHint: HTMLSpanElement
+  private readonly altHint: HTMLSpanElement
 
   private context: NewTabPageContext = { cwd: '' }
   private canWorktree = false
+  /** What `checkout` learned, by folder and session, for as long as the page is open. */
+  private checkouts = new Map<string, Promise<CheckoutState>>()
   private sessions: RecentSession[] = []
   /** Until the list has arrived, an empty one says nothing about the sessions. */
   private loaded = false
@@ -121,10 +130,13 @@ export class NewTabPage {
     const hints = document.createElement('div')
     hints.className = 'ntp-hints'
     this.escHint = document.createElement('span')
+    this.altHint = document.createElement('span')
+    this.altHint.className = 'ntp-alt'
     hints.append(
       hint(['↑', '↓'], 'move'),
       hint(['Tab'], 'other column'),
       hint(['Enter'], 'open'),
+      this.altHint,
       this.escHint
     )
 
@@ -154,6 +166,7 @@ export class NewTabPage {
   open(context: NewTabPageContext): void {
     this.context = context
     this.canWorktree = false
+    this.checkouts.clear()
     this.sessions = []
     this.loaded = false
     this.input.value = ''
@@ -349,19 +362,28 @@ export class NewTabPage {
     fresh.append(icon('plus'), 'New session')
     head.append(path, fresh)
     block.appendChild(head)
-    this.addEntry('sessions', { el: fresh, run: () => this.handlers.start('claude', project) })
+    this.addEntry('sessions', {
+      el: fresh,
+      run: () => this.handlers.start('claude', project),
+      alt: { cwd: project, run: () => this.handlers.start('claude', project, { worktree: true }) }
+    })
 
     for (const session of sessions) {
       const row = this.sessionRow(session, needle)
       block.appendChild(row)
+      const open = (worktree: boolean): void => {
+        const openTab = this.handlers.openTabFor(session.sessionId)
+        if (openTab) this.handlers.focusTab(openTab)
+        else this.handlers.open(session, { worktree })
+      }
       this.addEntry('sessions', {
         el: row,
         session: true,
-        run: () => {
-          const openTab = this.handlers.openTabFor(session.sessionId)
-          if (openTab) this.handlers.focusTab(openTab)
-          else this.handlers.open(session)
-        }
+        run: () => open(false),
+        // A session in a worktree has one; it is not branched off a second time.
+        alt: worktreeName(session.cwd)
+          ? undefined
+          : { cwd: session.cwd, sessionId: session.sessionId, run: () => open(true) }
       })
     }
     this.sessionsHost.appendChild(block)
@@ -410,12 +432,13 @@ export class NewTabPage {
     const entries = column === 'start' ? this.start : this.list
     const index = entries.length
     entries.push(entry)
-    entry.el.addEventListener('click', () => {
+    entry.el.addEventListener('click', (ev) => {
       this.column = column
       if (column === 'start') this.startCursor = index
       else this.listCursor = index
       this.paintSelection()
-      entry.run()
+      if (ev.shiftKey) void this.runAlt(entry)
+      else entry.run()
     })
   }
 
@@ -432,6 +455,56 @@ export class NewTabPage {
       entry.el.classList.toggle('selected', this.column === 'sessions' && i === this.listCursor)
     })
     if (reveal) this.selected()?.el.scrollIntoView({ block: 'nearest' })
+    this.renderAltHint()
+  }
+
+  /**
+   * What a folder offers for a worktree, and whether the session was moved into one
+   * already. Runs git in main, so each is asked once while the page is open.
+   */
+  private checkout(alt: NonNullable<Entry['alt']>): Promise<CheckoutState> {
+    const key = `${alt.cwd}\n${alt.sessionId ?? ''}`
+    let state = this.checkouts.get(key)
+    if (!state) {
+      state = window.aterm.system
+        .checkoutState(alt.cwd, alt.sessionId)
+        .catch(() => ({ repo: false, occupied: false }))
+      this.checkouts.set(key, state)
+    }
+    return state
+  }
+
+  /** Only where it is a fresh worktree; a session open in a tab is only switched to. */
+  private async offersAlt(entry: Entry): Promise<CheckoutState | undefined> {
+    const alt = entry.alt
+    if (!alt || (alt.sessionId && this.handlers.openTabFor(alt.sessionId))) return undefined
+    const state = await this.checkout(alt)
+    return state.repo && !state.inWorktree ? state : undefined
+  }
+
+  private async runAlt(entry: Entry): Promise<void> {
+    if (await this.offersAlt(entry)) entry.alt!.run()
+    else entry.run()
+  }
+
+  /**
+   * Shift+Enter is offered where it does something, and says so when the checkout is in
+   * use — by uncommitted changes or another session — because that is when it is wanted.
+   */
+  private renderAltHint(): void {
+    const entry = this.selected()
+    if (!entry?.alt) {
+      this.altHint.replaceChildren()
+      return
+    }
+    void this.offersAlt(entry).then((state) => {
+      if (this.selected() !== entry) return
+      const text = entry.session ? 'resume in new worktree' : 'new worktree'
+      this.altHint.replaceChildren(
+        ...(state ? [hint(['Shift', 'Enter'], state.occupied ? `checkout in use · ${text}` : text)] : [])
+      )
+      this.altHint.classList.toggle('occupied', Boolean(state?.occupied))
+    })
   }
 
   private selected(): Entry | undefined {
@@ -456,8 +529,11 @@ export class NewTabPage {
       if (this.column === 'start' && this.list.length > 0) this.column = 'sessions'
       else this.column = 'start'
       this.paintSelection(true)
-    } else if (ev.key === 'Enter') this.selected()?.run()
-    else if (ev.key === 'Escape') {
+    } else if (ev.key === 'Enter') {
+      const entry = this.selected()
+      if (entry && ev.shiftKey) void this.runAlt(entry)
+      else entry?.run()
+    } else if (ev.key === 'Escape') {
       if (this.input.value) {
         this.input.value = ''
         this.applyFilter(true)

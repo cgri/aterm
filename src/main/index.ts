@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type {
   AgentActivityEvent,
   Appearance,
+  CheckoutState,
   ClipboardPayload,
   PersistedState,
   PlanReviewAnswer,
@@ -28,9 +29,10 @@ import { directoryFromArgv } from './cli'
 import { PtyManager } from './pty/PtyManager'
 import { SessionStore } from './state/SessionStore'
 import { HistoryReader } from './claude/HistoryReader'
-import { findConversation, hasConversation } from './claude/transcripts'
+import { findConversation, hasConversation, transcriptWorktree } from './claude/transcripts'
 import { readJsonFile } from './util/json'
-import { isGitRepo } from './util/git'
+import { checkoutOccupied } from './util/checkout'
+import { isGitRepo, workingTreeRoot } from './util/git'
 import { openInShell, resolveExisting } from './util/paths'
 import { SessionDetector } from './claude/SessionDetector'
 import { IMAGE_SCHEME, TranscriptImages } from './claude/TranscriptImages'
@@ -449,6 +451,19 @@ function registerIpc(): void {
   ipcMain.handle(IPC.newSessionId, () => randomUUID())
   ipcMain.handle(IPC.homeDir, () => homedir())
   ipcMain.handle(IPC.isGitRepo, (_e, cwd: string) => isGitRepo(cwd))
+  ipcMain.handle(
+    IPC.checkoutState,
+    async (_e, cwd: string, sessionId?: string): Promise<CheckoutState> => {
+      const root = isGitRepo(cwd) ? await workingTreeRoot(cwd) : undefined
+      if (!root) return { repo: false, occupied: false }
+      const conversation = sessionId ? findConversation(cwd, sessionId) : undefined
+      return {
+        repo: true,
+        occupied: await checkoutOccupied(cwd, root, ptys.cwds().values()),
+        inWorktree: Boolean(conversation && transcriptWorktree(conversation.file))
+      }
+    }
+  )
 
   // The folder a tab's session works in. A conversation filed under a worktree is
   // there, whatever the tab's own cwd says; otherwise it is where the process was

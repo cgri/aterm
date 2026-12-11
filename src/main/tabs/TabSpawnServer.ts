@@ -13,12 +13,12 @@ import type {
 } from '@shared/types'
 import {
   findLiveSession,
-  listLiveSessions,
   readLiveSession,
   type LiveSession
 } from '../claude/sessionRegistry'
 import type { EndedProcess } from '../pty/PtyManager'
-import { hasChanges, workingTreeRoot } from '../util/git'
+import { checkoutOccupied } from '../util/checkout'
+import { workingTreeRoot } from '../util/git'
 import { sessionName } from '../pty/launchers'
 
 /** A call larger than this is not one of ours, and the connection is dropped. */
@@ -382,7 +382,10 @@ export class TabSpawnServer extends EventEmitter {
       return { ok: false, error: `${cwd} is not in a git repository, so it cannot get a worktree.` }
     }
     const worktree =
-      isolation === 'worktree' || (isolation === 'auto' && root !== undefined && (await this.occupied(cwd, root)))
+      isolation === 'worktree' ||
+      (isolation === 'auto' &&
+        root !== undefined &&
+        (await checkoutOccupied(cwd, root, this.tabs.dirs().values())))
 
     const parent = call.ppid ? readLiveSession(call.ppid) : undefined
     const answer = await this.ask<TabOpenRequest>('open', {
@@ -437,20 +440,6 @@ export class TabSpawnServer extends EventEmitter {
       tabId: call.args.tabId
     })
     return answer.ok ? { ok: true, text: `Closed tab ${answer.tabId}.` } : { ok: false, error: answer.error }
-  }
-
-  /**
-   * Would a session started in place here share its working tree with someone? With
-   * changes nobody has committed, or with another session — Claude's anywhere, a shell
-   * tab's in aterm — that runs in the same working tree, the caller's own included.
-   */
-  private async occupied(cwd: string, root: string): Promise<boolean> {
-    if (await hasChanges(cwd)) return true
-    const dirs = new Set([...listLiveSessions().map((s) => s.cwd), ...this.tabs.dirs().values()])
-    for (const dir of dirs) {
-      if (dir && (await workingTreeRoot(dir)) === root) return true
-    }
-    return false
   }
 
   /**
