@@ -3,10 +3,12 @@ import { UpdateDialog, type UpdatePhase } from './UpdateDialog'
 import { icon } from './icons'
 
 /**
- * GitHub allows 60 unauthenticated requests an hour per IP address, and a check is one
- * request, so an hourly check leaves room for several aterm windows behind one address.
+ * A check asks GitHub's website which version is the newest and goes to the rate-limited
+ * API only when that changed (`checkForUpdates` in main), so it can run often. A timer
+ * stands still while the machine sleeps, so coming back to the window checks too, once
+ * the last check is that old.
  */
-const CHECK_INTERVAL_MS = 60 * 60 * 1000
+const CHECK_INTERVAL_MS = 10 * 60 * 1000
 
 /** How long every tab has to have stopped working before a scheduled install runs. */
 const QUIET_MS = 1000
@@ -34,6 +36,8 @@ export class Updates {
   private readonly dialog: UpdateDialog
   private check?: UpdateCheck
   private phase: UpdatePhase = { kind: 'available' }
+  /** When the last check was started, for the one a returning window makes. */
+  private checkedAt = 0
   /** The poll behind a scheduled install, while one is pending. */
   private quietTimer?: number
 
@@ -69,6 +73,9 @@ export class Updates {
   start(): void {
     void this.refresh()
     window.setInterval(() => void this.refresh(), CHECK_INTERVAL_MS)
+    window.addEventListener('focus', () => {
+      if (Date.now() - this.checkedAt >= CHECK_INTERVAL_MS) void this.refresh()
+    })
   }
 
   isOpen(): boolean {
@@ -78,6 +85,7 @@ export class Updates {
   private async refresh(): Promise<void> {
     // Once a download has started, the version it is for is the one on offer.
     if (this.phase.kind !== 'available' && this.phase.kind !== 'failed') return
+    this.checkedAt = Date.now()
     const check = await window.aterm.update.check()
     if (!check) return
     this.check = check.releases.length > 0 ? check : undefined

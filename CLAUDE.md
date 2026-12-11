@@ -601,6 +601,16 @@ persisted flags — `TabState.everStarted` exists for placeholder wording only.
   "Later" becomes "Cancel" and is the only way back, there is no "Stop waiting" beside it;
   a tab waiting for the user counts as idle, and a shell tab running a build does too,
   because the breath is all it goes by.
+  **A check asks the website first, the API only when something changed.** The releases
+  API allows 60 unauthenticated requests an hour per IP address, and a whole office
+  behind one proxy shares them; an `If-None-Match` answered with 304 still counts
+  (measured). So `fetchLatestVersion` reads the newest version off where
+  `github.com/…/releases/latest` redirects to, with a HEAD request that costs no API
+  quota, and `checkForUpdates` fetches the release list only when that version is newer
+  and not the one it last fetched for — again while the newest release still lacks its
+  installer's digest, which may be uploading. That is what lets the renderer check every
+  ten minutes and whenever the window comes back after that long, since a timer stands
+  still while the machine sleeps.
   `ATERM_UPDATE_FROM=1.7.0` makes aterm compare as that version, which is the only way to
   see the flow against a real release; a dev run still stops at the release page.
 - **A review lies over the terminal, not beside it.** Plans and texts alike: the panel is
