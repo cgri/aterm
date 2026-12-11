@@ -4,7 +4,8 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import * as pty from 'node-pty'
 import type { StartSpec, StartResult } from '@shared/types'
-import { findConversation, hasTranscript } from '../claude/transcripts'
+import { worktreeName } from '@shared/paths'
+import { findConversation, hasTranscript, transcriptWorktree } from '../claude/transcripts'
 import { claudeLaunch, powershellLaunch } from './launchers'
 
 interface Running {
@@ -102,6 +103,13 @@ export class PtyManager extends EventEmitter {
       hasTranscript(cwd, sessionId!)
     if (taken) sessionId = randomUUID()
 
+    // A resumed conversation can be moved into a fresh worktree, and keeps it on every
+    // later resume. One that is in a worktree already must not branch off a second time.
+    const worktree =
+      spec.kind === 'claude' &&
+      Boolean(spec.worktree) &&
+      !(conversation && (worktreeName(launchCwd) || transcriptWorktree(conversation.file)))
+
     const mcpConfig = this.mcpConfig?.(spec.tabId)
     let launch
     try {
@@ -111,9 +119,7 @@ export class PtyManager extends EventEmitter {
               tabId: spec.tabId,
               sessionId: sessionId!,
               resume,
-              // A resumed session already lives in its worktree; asking for
-              // another one would create a second, empty branch.
-              worktree: spec.worktree && !resume,
+              worktree,
               planSettings: this.planSettings,
               mcpConfig,
               prompt: spec.initialPrompt,
@@ -169,7 +175,7 @@ export class PtyManager extends EventEmitter {
       settleExit()
     })
 
-    return { ok: true, claudeSessionId: sessionId, resumed: resume }
+    return { ok: true, claudeSessionId: sessionId, resumed: resume, worktree }
   }
 
   write(tabId: string, data: string): void {

@@ -13,6 +13,7 @@ export const IPC = {
   newSessionId: 'sessions:new-id',
   homeDir: 'app:home-dir',
   isGitRepo: 'git:is-repo',
+  checkoutState: 'git:checkout-state',
   keymapLoad: 'keymap:load',
   takePendingDirs: 'app:take-pending-dirs',
   updateCheck: 'update:check',

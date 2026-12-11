@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type {
   AgentActivityEvent,
   Appearance,
+  CheckoutState,
   ClipboardPayload,
   PersistedState,
   PlanReviewAnswer,
@@ -71,6 +72,12 @@ const api = {
     pickFolder: (startIn?: string): Promise<string | undefined> =>
       ipcRenderer.invoke(IPC.pickFolder, startIn),
     isGitRepo: (cwd: string): Promise<boolean> => ipcRenderer.invoke(IPC.isGitRepo, cwd),
+    /**
+     * Whether a session started in place there would share its working tree, and whether
+     * `sessionId` was moved into a worktree already. Runs git.
+     */
+    checkoutState: (cwd: string, sessionId?: string): Promise<CheckoutState> =>
+      ipcRenderer.invoke(IPC.checkoutState, cwd, sessionId),
     /**
      * Shows a tab's folder in Explorer: the worktree its conversation lives in, if any,
      * otherwise the folder its process runs in or would start in. False when none exists.

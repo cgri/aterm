@@ -1271,6 +1271,16 @@ body {
   gap: 5px;
 }
 
+/* Shift+Enter, shown only for an entry that offers a worktree. No box of its own, so an
+   empty one takes no gap in the row. */
+.ntp-alt {
+  display: contents;
+}
+
+.ntp-alt.occupied .ntp-hint {
+  color: var(--warn);
+}
+
 .ntp-hint kbd {
   font-family: var(--font-mono);
   font-size: 10px;

@@ -183,8 +183,9 @@ export interface StartSpec {
   /** true → --resume instead of --session-id */
   resume: boolean
   /**
-   * true → ask Claude Code for a fresh git worktree (`--worktree`). Only ever
-   * honoured on a first start; resuming a session must not branch off again.
+   * true → ask Claude Code for a fresh git worktree (`--worktree`), for a new session or
+   * a resumed one. Ignored for a conversation that is in a worktree already: it must not
+   * branch off a second time.
    */
   worktree?: boolean
   /** The first prompt of a new session. Never used for a resume. */
@@ -201,7 +202,19 @@ export interface StartResult {
   claudeSessionId?: string
   /** Was --resume used? The main process makes that call. */
   resumed?: boolean
+  /** Was --worktree passed? Then the session registers only once the worktree exists. */
+  worktree?: boolean
   error?: string
+}
+
+/** What a folder offers for a new worktree, see `system.checkoutState`. */
+export interface CheckoutState {
+  /** In a git working tree, so `--worktree` can work at all. */
+  repo: boolean
+  /** Its working tree has changes, or a session runs in it. */
+  occupied: boolean
+  /** The session asked about was moved into a worktree already, so it gets no second one. */
+  inWorktree?: boolean
 }
 
 /**
