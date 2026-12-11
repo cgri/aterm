@@ -168,30 +168,69 @@ export function findConversation(cwd: string, sessionId: string): ConversationLo
   return undefined
 }
 
+/** Where a conversation stands with Claude Code's worktrees, see `transcriptWorktree`. */
+export interface TranscriptWorktree {
+  /** The worktree it is in, while that still exists. */
+  path?: string
+  /**
+   * The worktree it was in until it was removed — by `/exit`, or by hand — as long as no
+   * prompt was sent outside it since. `branch` is the one Claude Code made for it.
+   */
+  removed?: { name: string; branch?: string }
+}
+
+type WorktreeSession = { worktreePath?: string; worktreeName?: string; worktreeBranch?: string }
+
 /**
- * The worktree a conversation was moved into, if it still exists. `claude --resume <id>
- * --worktree` keeps the transcript where it was and records the move as a
- * `worktree-state` line; a later plain `--resume` goes back into that worktree by
- * itself (measured in 2.1.345). The last such line wins, and one that names no
- * worktree means the session left it.
+ * What the `worktree-state` lines say. Claude Code writes one whenever a session enters
+ * a worktree — started with `--worktree`, or resumed with it, which keeps the transcript
+ * where it was — and a later plain `--resume` goes back into that worktree by itself. The
+ * last line wins, and `null` means the session left it: `/exit` writes that when it
+ * removes the worktree, branch and all (measured in 2.1.345).
+ *
+ * A removed worktree only counts while no `user` line follows the `null`: a session that
+ * went on working in the checkout after leaving it has moved on, and whatever it did
+ * there is not the worktree's.
+ *
+ * Read as a Buffer and searched by bytes: a transcript can run to hundreds of megabytes,
+ * and only a few of its lines are wanted.
  */
-export function transcriptWorktree(file: string): string | undefined {
-  let raw: string
+export function transcriptWorktree(file: string): TranscriptWorktree {
+  let raw: Buffer
   try {
-    raw = readFileSync(file, 'utf8')
+    raw = readFileSync(file)
   } catch {
-    return undefined
+    return {}
   }
+  const lineAt = (at: number): string => {
+    const start = raw.lastIndexOf(0x0a, at) + 1
+    const end = raw.indexOf(0x0a, at)
+    return raw.toString('utf8', start, end < 0 ? raw.length : end)
+  }
+  const sessionAt = (at: number): WorktreeSession | null | undefined =>
+    parseJson<{ worktreeSession?: WorktreeSession | null }>(lineAt(at))?.worktreeSession
+
   const marker = '"type":"worktree-state"'
-  const at = raw.lastIndexOf(marker)
-  if (at < 0) return undefined
-  const start = raw.lastIndexOf('\n', at) + 1
-  const end = raw.indexOf('\n', at)
-  const entry = parseJson<{ worktreeSession?: { worktreePath?: string } | null }>(
-    raw.slice(start, end < 0 ? undefined : end)
-  )
-  const path = entry?.worktreeSession?.worktreePath
-  return path && existsSync(path) ? path : undefined
+  const last = raw.lastIndexOf(marker)
+  if (last < 0) return {}
+  const current = sessionAt(last)
+  if (current) return gone(current) ?? { path: current.worktreePath }
+  if (current !== null || raw.indexOf('"type":"user"', last) >= 0) return {}
+
+  // The worktree the session was in before it left: the last line that names one.
+  for (let at = raw.lastIndexOf(marker, last - 1); at >= 0; at = raw.lastIndexOf(marker, at - 1)) {
+    const before = sessionAt(at)
+    if (before?.worktreeName) return gone(before) ?? {}
+  }
+  return {}
+}
+
+/** A worktree that is no longer there, as `TranscriptWorktree.removed`; undefined while it is. */
+function gone(session: WorktreeSession): TranscriptWorktree | undefined {
+  if (session.worktreePath && existsSync(session.worktreePath)) return undefined
+  return session.worktreeName
+    ? { removed: { name: session.worktreeName, branch: session.worktreeBranch } }
+    : {}
 }
 
 /**

@@ -457,10 +457,12 @@ function registerIpc(): void {
       const root = isGitRepo(cwd) ? await workingTreeRoot(cwd) : undefined
       if (!root) return { repo: false, occupied: false }
       const conversation = sessionId ? findConversation(cwd, sessionId) : undefined
+      const worktree = conversation ? transcriptWorktree(conversation.file) : {}
       return {
         repo: true,
         occupied: await checkoutOccupied(cwd, root, ptys.cwds().values()),
-        inWorktree: Boolean(conversation && transcriptWorktree(conversation.file))
+        // In one, or about to get its removed one back (`PtyManager.worktreeFor`).
+        inWorktree: Boolean(worktree.path || worktree.removed)
       }
     }
   )

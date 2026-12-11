@@ -103,7 +103,8 @@ export function claudeLaunch(opts: {
   tabId: string
   sessionId: string
   resume: boolean
-  worktree?: boolean
+  /** `true` for a fresh worktree, a name for one of that name. */
+  worktree?: boolean | string
   planSettings?: string
   mcpConfig?: string
   /** The first prompt of a new session, see `StartSpec.initialPrompt`. */
@@ -133,7 +134,10 @@ export function claudeLaunch(opts: {
 
   // Last, because `--worktree` takes an optional name: anything after it that
   // does not start with a dash would be swallowed as that name.
-  if (opts.worktree) claudeArgs.push('--worktree')
+  if (opts.worktree) {
+    claudeArgs.push('--worktree')
+    if (typeof opts.worktree === 'string') claudeArgs.push(opts.worktree)
+  }
 
   const env: NodeJS.ProcessEnv = { ...baseEnv(), ATERM_TAB_ID: opts.tabId }
 

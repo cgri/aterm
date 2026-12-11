@@ -441,6 +441,16 @@ persisted flags — `TabState.everStarted` exists for placeholder wording only.
   `open_tab`'s `auto`: an old session's work often sits uncommitted in the checkout it
   ran in, and a worktree starts at `HEAD` without it. It only says so in the hint when
   the checkout is in use (`checkoutOccupied`, the same test `open_tab` makes).
+  **A removed worktree comes back on resume, under its old name.** `/exit` removes a clean
+  worktree without asking, and one with commits after a warning that they go with it —
+  either way the branch is deleted too, and the transcript ends in a `worktree-state` line
+  of `null`. Resumed plainly, such a session landed in the main checkout among whatever
+  else worked there. `PtyManager.worktreeFor` passes `--worktree <old name>` instead,
+  asked or not, as long as no prompt was sent after the `null` (a session that went on in
+  the checkout has moved on) — **and only while no branch of that name exists**:
+  `--worktree <name>` resets an existing branch to `HEAD`, commits and all. A worktree
+  removed by hand leaves its branch behind, so such a session gets a fresh, unnamed
+  worktree and the branch is left alone. All measured in 2.1.345, the reset included.
 - **The tab bar says three things, and only three.** What kind of tab this is (`✳` for an
   agent, `❯` for a shell — `.mark`, faint while no process runs), that something is
   happening (a breath), and whether it concerns the user (a red dot in place of the mark,
