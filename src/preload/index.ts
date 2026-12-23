@@ -50,6 +50,9 @@ const api = {
     recent: (): Promise<RecentSession[]> => ipcRenderer.invoke(IPC.sessionsRecent),
     resumable: (cwd: string, sessionId: string): Promise<boolean> =>
       ipcRenderer.invoke(IPC.sessionResumable, cwd, sessionId),
+    /** What other sessions address a running one by; none while it does not run. */
+    liveName: (sessionId: string): Promise<string | undefined> =>
+      ipcRenderer.invoke(IPC.sessionLiveName, sessionId),
     newId: (): Promise<string> => ipcRenderer.invoke(IPC.newSessionId),
     onDetected: (cb: (e: SessionDetectedEvent) => void): void => {
       ipcRenderer.on(IPC.sessionDetected, (_e, payload: SessionDetectedEvent) => cb(payload))

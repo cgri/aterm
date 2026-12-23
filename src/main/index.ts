@@ -29,6 +29,7 @@ import { directoryFromArgv } from './cli'
 import { PtyManager } from './pty/PtyManager'
 import { SessionStore } from './state/SessionStore'
 import { HistoryReader } from './claude/HistoryReader'
+import { findLiveSession } from './claude/sessionRegistry'
 import { findConversation, hasConversation, transcriptWorktree } from './claude/transcripts'
 import { readJsonFile } from './util/json'
 import { checkoutOccupied } from './util/checkout'
@@ -448,6 +449,7 @@ function registerIpc(): void {
   ipcMain.handle(IPC.sessionResumable, (_e, cwd: string, sessionId: string) =>
     hasConversation(cwd, sessionId)
   )
+  ipcMain.handle(IPC.sessionLiveName, (_e, sessionId: string) => findLiveSession(sessionId)?.name)
   ipcMain.handle(IPC.newSessionId, () => randomUUID())
   ipcMain.handle(IPC.homeDir, () => homedir())
   ipcMain.handle(IPC.isGitRepo, (_e, cwd: string) => isGitRepo(cwd))
