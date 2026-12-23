@@ -214,8 +214,8 @@ export class TabBar {
     this.fades[0].className = 'tabfade left'
     this.fades[1].className = 'tabfade right'
 
-    // Only where the tabs are: the free stretches of the bar are the window's caption,
-    // and Windows keeps the wheel there to itself.
+    // Not over the free stretches of the bar: they are the window's caption, and Windows
+    // keeps the wheel there to itself. The strip is none while it scrolls (`.scrolls`).
     root.addEventListener(
       'wheel',
       (ev) => {
@@ -325,7 +325,9 @@ export class TabBar {
     if (!strip) return
     const view = strip.getBoundingClientRect()
     const hidden: HiddenTab[] = []
-    if (strip.scrollWidth > strip.clientWidth + 1) {
+    const scrolls = strip.scrollWidth > strip.clientWidth + 1
+    strip.classList.toggle('scrolls', scrolls)
+    if (scrolls) {
       for (const el of strip.querySelectorAll<HTMLElement>('.tab[data-id], .tabgroup[data-collapsed]')) {
         const target = el.classList.contains('tabgroup')
           ? (el.firstElementChild as HTMLElement)

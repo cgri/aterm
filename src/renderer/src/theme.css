@@ -190,8 +190,11 @@ body {
   pointer-events: none;
 }
 
-/* Everything clickable has to opt out of dragging again. `#tabstrip` and
-   `#draghandle` deliberately do not: they are the free space that drags. */
+/* Everything clickable has to opt out of dragging again. `#draghandle` deliberately does
+   not: it is the free space that drags. Neither does `#tabstrip`, until it scrolls: its
+   gaps, the rim above the tabs and the room around a group's chip would then be caption,
+   which gets no wheel events, and scrolling stopped wherever the pointer met one. */
+#tabbar #tabstrip.scrolls,
 #tabbar .tab,
 #tabbar .tabgroup-head,
 #tabbar #newtab,

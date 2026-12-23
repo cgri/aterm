@@ -7,6 +7,7 @@ export const IPC = {
   stateSave: 'state:save',
   sessionsRecent: 'sessions:recent',
   sessionResumable: 'sessions:resumable',
+  sessionLiveName: 'sessions:live-name',
   pickFolder: 'dialog:pick-folder',
   clipboardRead: 'clipboard:read',
   clipboardWrite: 'clipboard:write',

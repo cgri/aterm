@@ -200,7 +200,7 @@ const tabBar = new TabBar(
   {
     onSelect: (id) => activate(id, { start: true }),
     onClose: (id) => void closeTab(id),
-    onMenu: (id) => openTabMenu(id),
+    onMenu: (id) => void openTabMenu(id),
     onNew: () => openNewTabPage(),
     onPageSelect: () => openNewTabPage(),
     onPageClose: () => closePage(),
@@ -738,7 +738,10 @@ async function sleepTab(id: string): Promise<void> {
   persist()
 }
 
-function openTabMenu(id: string): void {
+async function openTabMenu(id: string): Promise<void> {
+  const sessionId = panes.get(id)?.tab.claudeSessionId
+  // Only a running session has one: it is what `SendMessage` finds the session by.
+  const sessionName = sessionId ? await api.sessions.liveName(sessionId) : undefined
   const pane = panes.get(id)
   if (!pane) return
 
@@ -750,6 +753,12 @@ function openTabMenu(id: string): void {
       label: 'Open folder in Explorer',
       run: () => void api.system.openTabFolder(id, pane.tab.cwd, pane.tab.claudeSessionId)
     },
+    ...(sessionName
+      ? [{ label: 'Copy session name', run: () => void api.system.writeClipboard(sessionName) }]
+      : []),
+    ...(sessionId
+      ? [{ label: 'Copy session ID', run: () => void api.system.writeClipboard(sessionId) }]
+      : []),
     { label: 'Add tab to new group…', run: () => void newGroupFor(id) }
   ]
   // A submenu re-fills this same overlay: `ContextMenu.choose` closes before it runs
@@ -773,7 +782,7 @@ function openAddToGroupMenu(id: string): void {
   if (!pane) return
   contextMenu.show(
     [
-      { label: '‹ Back', run: () => openTabMenu(id) },
+      { label: '‹ Back', run: () => void openTabMenu(id) },
       ...otherGroups(pane.tab.groupId).map((group) => ({
         label: group.name ?? 'Unnamed group',
         color: group.color,

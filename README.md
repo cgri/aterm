@@ -45,6 +45,10 @@ restart of aterm would: a placeholder that resumes the conversation on a click o
 `Enter`. Walking the tabs with `Ctrl+Tab` only shows a placeholder and starts nothing;
 `Enter` starts the one you stop on.
 
+**Copy session name** copies what another Claude session needs to message this one ("get
+in touch with session …"); it is there while the session runs. **Copy session ID** copies
+the id that `claude --resume` takes.
+
 ### `claude` typed by hand counts too
 
 Run `claude` yourself in a PowerShell tab and aterm quietly notes which session that

@@ -552,8 +552,8 @@ persisted flags — `TabState.everStarted` exists for placeholder wording only.
   buttons can no longer be pushed out of the window either. Anything added to the bar
   belongs before the handle or into `TabBar`'s `trailing`, never in the handle's place.
 - **A full strip scrolls, without a scrollbar.** `#tabstrip` keeps `overflow: hidden` and
-  `TabBar` sets `scrollLeft`: the wheel over the tabs (the free stretches are caption,
-  Windows keeps the wheel there), the tab in front when it *changes* — not on every
+  `TabBar` sets `scrollLeft`: the wheel over the strip (caption gets no wheel events, so
+  the strip is `no-drag` while it scrolls, gaps included — `.scrolls`), the tab in front when it *changes* — not on every
   render, or a working tab would pull back a strip the user scrolled away — and a dragged
   tab held near an end, one step a frame. Every render builds a new strip, so the scroll
   is carried over. The strip is positioned so it is its tabs' offset parent, and `box()`
@@ -723,6 +723,10 @@ persisted flags — `TabState.everStarted` exists for placeholder wording only.
   Children go behind the active tab, never in front, and into the caller's group, which is
   made for it if the caller has none. `TabState.openedBy` is what `close_tab` checks, and a
   tab that has it opens no tabs of its own.
+  **`SendMessage` finds a local session by its name, not by its session id** (tried in
+  2.1.357: "No agent named … is reachable"). So the tab menu has "Copy session name", read
+  from the registry when the menu opens and offered only while the session runs, beside
+  "Copy session ID", which is for `--resume`.
 - **A text Claude is about to post is reviewed like a plan, through `review_text`.** A PR
   description, a ticket, a comment: the session passes the text, what it is and where it is
   going, and the call blocks until the user decides in the tab's review panel — the plan's
