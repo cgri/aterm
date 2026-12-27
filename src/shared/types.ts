@@ -169,6 +169,15 @@ export interface TabImagesEvent {
   images: TranscriptImage[]
 }
 
+/**
+ * A tab's conversation ran into a usage limit that resets at `resetsAt` (ms since the
+ * epoch), or — without it — is no longer held by one.
+ */
+export interface UsageLimitEvent {
+  tabId: string
+  resetsAt?: number
+}
+
 export interface AgentActivityEvent {
   /** tabId → is a claude.exe descendant running in that tab right now? */
   running: Record<string, boolean>

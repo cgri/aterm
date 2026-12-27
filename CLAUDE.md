@@ -64,6 +64,7 @@ main/                      Node side: owns all processes, files and Claude Code 
   claude/transcripts.ts    is a session resumable? (reads the transcript)
   claude/SessionDetector.ts which conversation is a tab in? (shell tabs, and switches)
   claude/TranscriptImages.ts the images a tab's conversation has seen, served from its transcript
+  claude/UsageLimits.ts    which tabs a usage limit holds, and until when
   proc/ProcessTree.ts      one long-lived PowerShell that polls Win32_Process
   proc/orphans.ts          ends tab processes that outlived the aterm that spawned them
   update/releases.ts       newer GitHub releases than the running version
@@ -797,6 +798,23 @@ persisted flags — `TabState.everStarted` exists for placeholder wording only.
   unnoticed. `SessionDetector` reports `registered` the first time it learns a tab's `claude`
   pid. A state marker in the title counts as well, so a `claude` that writes no registry is
   never held for good. Nothing on the screen is read for any of it.
+- **A conversation stuck after a usage limit is taken up again, by typing.** Claude Code
+  writes a synthetic assistant line (`model: "<synthetic>"`) with
+  `apiError: "usage_limit_reached"` and the reset as Unix seconds in
+  `apiErrorParams.rate_limit_info.resetsAt`. It is meant to go on by itself after the
+  reset — a meta user line "Your claude.ai usage limit has reset…", within a minute —
+  but in 2.1.358 one limit of a session was continued that way and the next sat idle for
+  three hours, task notifications queued behind it. `UsageLimits` (main) follows the
+  same conversations as the image strip and reports a limit until any *real* assistant
+  line comes after it; other synthetic lines (a lost connection) answer nothing. It
+  reads only what is written while it follows, never the history, so a tab restored
+  days later is not prompted into work nobody asked to resume. The renderer waits
+  `LIMIT_GRACE_MS` past the reset and types `LIMIT_PROMPT` — text and Enter apart, or
+  Claude Code takes them for one paste — once per limit, and only into a tab left
+  alone: no key for `LIMIT_IDLE_MS`, an empty prompt line (read off the screen, as the
+  quote does), no dialog (`waiting`) and no review. Keys are counted from a `keydown`
+  listener, not from the terminal's input, which carries xterm.js's own replies too.
+  Checked in an offscreen dev run with a limit line appended by hand.
 - **Keyboard handling is one capture-phase listener on `document`.** What it handles never
   reaches xterm.js. `Alt+V` is forwarded as `ESC v` so Claude Code's own image paste runs,
   and `Shift+Enter` sends `ESC CR`. There is no Electron application menu, because its

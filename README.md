@@ -97,6 +97,15 @@ the way any restart restores them. The
 portable exe links to the release page instead. aterm asks GitHub at startup and every
 six hours, and nothing else.
 
+### After a usage limit
+
+When a session runs into the usage limit, Claude Code is meant to go on by itself once
+it resets, and sometimes does not. If nothing has happened three minutes after the
+reset, aterm types *The usage limit has reset. Continue where you left off.* into the
+tab — once per limit, and only if no key has been pressed in that tab for two minutes,
+the prompt line is empty and no dialog or review is open. A limit that a restored tab
+finds in its history is left alone.
+
 ### Comfort
 
 Light, dark or follow-the-system, on the button at the right end of the tab bar —

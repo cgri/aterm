@@ -15,6 +15,7 @@ import type {
   StartSpec,
   StartResult,
   TabImagesEvent,
+  UsageLimitEvent,
   TabCloseRequest,
   TabOpenRequest,
   TabRequestAnswer,
@@ -151,6 +152,12 @@ const api = {
     acknowledge: (reviewId: string): void => ipcRenderer.send(IPC.textAck, reviewId),
     answer: (reviewId: string, answer: TextReviewAnswer): void =>
       ipcRenderer.send(IPC.textAnswer, reviewId, answer)
+  },
+  limits: {
+    /** A tab's conversation ran into a usage limit, or is no longer held by one. */
+    onLimit: (cb: (e: UsageLimitEvent) => void): void => {
+      ipcRenderer.on(IPC.tabUsageLimit, (_e, payload: UsageLimitEvent) => cb(payload))
+    }
   },
   images: {
     /** Images a tab's conversation has seen — pasted, or returned by a tool. */
