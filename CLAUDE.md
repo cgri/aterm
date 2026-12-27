@@ -767,6 +767,19 @@ persisted flags — `TabState.everStarted` exists for placeholder wording only.
   following looks back no further than the last 32 MB. Images a tool *wrote* are not in
   the transcript and are not shown until Claude reads them; guessing them from Bash
   command lines was considered and left out.
+  **A compaction takes images out of the strip.** Claude Code compacts into the same file:
+  a `system` line with `subtype:"compact_boundary"`, whose
+  `compactMetadata.preservedMessages.uuids` lists the earlier messages kept in context —
+  referenced, not written out again. Images on any other line are no longer anything
+  Claude sees, so `TranscriptImages.compact` forgets them and sends the rest as a
+  `reset`. A long session was otherwise carrying 170 images from a dozen compactions ago.
+  **The strip shows thumbnails** (`aterm-image://thumb/<id>`, at most 240px, made once
+  with `nativeImage` and kept with the image's ref), the viewer the image itself. Showing
+  the originals meant some 40 MB of PNG decoded again every time the tab came to the
+  front, and `serve` reading a megabyte line per image synchronously in main. Thumbnails
+  are made one at a time with a turn of the event loop between them (`makeThumb`): each
+  holds main for about 30 ms, and a strip asks for all of them at once. An image
+  `nativeImage` cannot decode (WebP, GIF) is served as it is and not kept.
   **The strip ages what it shows.** The last three entries are thumbnails, anything older
   is a grid of small faded tiles, and the move between the two glides (FLIP, as in the
   tab bar). One path is one entry with a version count; the viewer steps through every

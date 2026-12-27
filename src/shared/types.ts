@@ -148,6 +148,8 @@ export interface TranscriptImage {
   id: string
   /** `aterm-image://img/<id>` — served by the main process from the transcript. */
   url: string
+  /** `aterm-image://thumb/<id>` — the same image scaled down, for the strip. */
+  thumbUrl: string
   /** The file a tool read it from, the tool's name, or "Pasted image". */
   label: string
   source: 'user' | 'tool'
@@ -157,7 +159,10 @@ export interface TranscriptImage {
   height?: number
 }
 
-/** `reset`: the tab follows a conversation anew, and `images` replaces what it had. */
+/**
+ * `reset`: `images` replaces what the tab had — it follows a conversation anew, or the
+ * conversation was compacted and only what survived the compaction is left.
+ */
 export interface TabImagesEvent {
   tabId: string
   reset: boolean
