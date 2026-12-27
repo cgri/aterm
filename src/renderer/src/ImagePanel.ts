@@ -25,6 +25,9 @@ const GLIDE_MS = 220
  * case — showing its newest version with a count; every version stays in the viewer,
  * since the transcript kept each one.
  *
+ * What a compaction takes out of the conversation goes from the strip too, since Claude
+ * no longer sees it either; the main process decides that and sends what is left.
+ *
  * It only exists once there is an image, and it can be closed away entirely: a new
  * image brings it back, and so does `toggle` (Ctrl+Shift+I). What a tab finds in its
  * history when it starts does not, because a restore is not news. Clicks never take
@@ -69,7 +72,10 @@ export class ImagePanel {
     this.el.append(head, this.list)
   }
 
-  /** `reset` replaces everything: the tab follows another conversation now. */
+  /**
+   * `reset` replaces everything: the tab follows another conversation now, or the
+   * conversation was compacted and kept only some of its images.
+   */
   add(images: TranscriptImage[], reset: boolean): void {
     if (reset) {
       this.images = []
@@ -135,8 +141,10 @@ export class ImagePanel {
     const frame = document.createElement('span')
     frame.className = 'image-frame'
     const img = document.createElement('img')
-    img.src = image.url
+    // The strip shows thumbnails; the viewer has the image itself.
+    img.src = image.thumbUrl
     img.alt = ''
+    img.decoding = 'async'
     frame.appendChild(img)
     if (versions.length > 1) {
       const badge = document.createElement('span')
