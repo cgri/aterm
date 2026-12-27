@@ -1,11 +1,12 @@
 import { EventEmitter } from 'node:events'
-import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, openSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { nativeImage } from 'electron'
 import type { TabImagesEvent, TranscriptImage } from '@shared/types'
 import { parseJson } from '../util/json'
 import { projectsDir } from './paths'
+import { locate, scanLines } from './transcriptFiles'
 
 /** The scheme the renderer loads an image from; the host is always `img`. */
 export const IMAGE_SCHEME = 'aterm-image'
@@ -16,9 +17,6 @@ export const IMAGE_SCHEME = 'aterm-image'
  * panel is about what happened lately, not about the whole history.
  */
 const HISTORY_BYTES = 32 * 1024 * 1024
-
-/** Read in pieces, so a large transcript never sits in memory as one string. */
-const CHUNK_BYTES = 4 * 1024 * 1024
 
 /** Per tab. The oldest are forgotten first; the panel never shows more than this. */
 const MAX_IMAGES = 200
@@ -316,35 +314,6 @@ function rememberToolUses(followed: Followed, line: Buffer): void {
   }
 }
 
-/**
- * Hands every complete line in `[from, to)` to `onLine` with its offset, and returns
- * where the first incomplete one starts — the last line may still be half-written.
- */
-function scanLines(fd: number, from: number, to: number, onLine: (line: Buffer, offset: number) => void): number {
-  let carry: Buffer[] = []
-  let lineStart = from
-  let pos = from
-  while (pos < to) {
-    const buffer = Buffer.allocUnsafe(Math.min(CHUNK_BYTES, to - pos))
-    const n = readSync(fd, buffer, 0, buffer.length, pos)
-    if (n <= 0) break
-    let start = 0
-    for (;;) {
-      const nl = buffer.indexOf(10, start)
-      if (nl < 0 || nl >= n) break
-      const piece = buffer.subarray(start, nl)
-      const line = carry.length > 0 ? Buffer.concat([...carry, piece]) : piece
-      carry = []
-      if (line.length > 0) onLine(line, lineStart)
-      start = nl + 1
-      lineStart = pos + start
-    }
-    if (start < n) carry.push(buffer.subarray(start, n))
-    pos += n
-  }
-  return lineStart
-}
-
 interface Thumb {
   data: Buffer
   mediaType: string
@@ -405,24 +374,4 @@ function thumbnail(full: Thumb): Thumb | 'original' {
   return opaque
     ? { data: small.toJPEG(85), mediaType: 'image/jpeg' }
     : { data: small.toPNG(), mediaType: 'image/png' }
-}
-
-/**
- * The transcript of a conversation, wherever Claude Code filed it — under the tab's
- * directory, under one of its worktrees, or under wherever a `/resume` came from.
- * One listing of the projects directory; nothing below it is read.
- */
-function locate(conversationId: string): string | undefined {
-  const root = projectsDir()
-  let projects: string[]
-  try {
-    projects = readdirSync(root)
-  } catch {
-    return undefined
-  }
-  for (const project of projects) {
-    const file = join(root, project, `${conversationId}.jsonl`)
-    if (existsSync(file)) return file
-  }
-  return undefined
 }

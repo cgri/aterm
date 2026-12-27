@@ -18,6 +18,7 @@ import type {
   StartSpec,
   TabCloseRequest,
   TabImagesEvent,
+  UsageLimitEvent,
   TabOpenRequest,
   TabRequestAnswer,
   TabStatusReport,
@@ -37,6 +38,7 @@ import { isGitRepo, workingTreeRoot } from './util/git'
 import { openInShell, resolveExisting } from './util/paths'
 import { SessionDetector } from './claude/SessionDetector'
 import { IMAGE_SCHEME, TranscriptImages } from './claude/TranscriptImages'
+import { UsageLimits } from './claude/UsageLimits'
 import { ProcessTree } from './proc/ProcessTree'
 import { reapOrphanTabs } from './proc/orphans'
 import { checkForUpdates, cleanupDownloads, downloadUpdate, installUpdate } from './update/installer'
@@ -76,6 +78,7 @@ const history = new HistoryReader()
 const processTree = new ProcessTree()
 let detector: SessionDetector
 const images = new TranscriptImages()
+const limits = new UsageLimits()
 let ptys: PtyManager
 let store: SessionStore
 let plans: PlanReviewServer | undefined
@@ -204,6 +207,7 @@ function createWindow(state: PersistedState): void {
     tabSpawner?.failAll('aterm reloaded before it could answer.')
     tabStates = undefined
     images.forgetAll()
+    limits.forgetAll()
   })
 
   win.on('focus', () => updateFlash())
@@ -300,9 +304,9 @@ function syncTabs(): void {
 }
 
 /**
- * Which conversation each running tab's images come from: what state.json says it is
- * in, or — for a Claude tab nothing has been saved for yet — the session it was
- * launched with. A shell tab has one only while a `claude` runs in it.
+ * Which conversation each running tab's images and usage limits come from: what
+ * state.json says it is in, or — for a Claude tab nothing has been saved for yet — the
+ * session it was launched with. A shell tab has one only while a `claude` runs in it.
  */
 function syncImages(): void {
   const persisted = new Map(store.current().tabs.map((tab) => [tab.id, tab]))
@@ -315,6 +319,7 @@ function syncImages(): void {
     if (agentRunning[tabId] && conversation) conversations.set(tabId, conversation)
   }
   images.follow(conversations)
+  limits.follow(conversations)
 }
 
 /**
@@ -357,7 +362,11 @@ function registerIpc(): void {
     send(IPC.sessionDetected, e)
     syncImages()
   })
-  detector.on('transcript', (rel: string) => images.changed(rel))
+  detector.on('transcript', (rel: string) => {
+    images.changed(rel)
+    limits.changed(rel)
+  })
+  limits.on('limit', (e: UsageLimitEvent) => send(IPC.tabUsageLimit, e))
   images.on('images', (e: TabImagesEvent) => send(IPC.tabImages, e))
   ipcMain.handle(IPC.imagesOpen, async (_e, imageId: string) => {
     const path = images.pathOf(imageId)

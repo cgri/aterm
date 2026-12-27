@@ -52,5 +52,6 @@ export const IPC = {
   textReviewClosed: 'text:review-closed',
   tabsOpen: 'tabs:open',
   tabsClose: 'tabs:close',
-  tabImages: 'tabs:images'
+  tabImages: 'tabs:images',
+  tabUsageLimit: 'tabs:usage-limit'
 } as const

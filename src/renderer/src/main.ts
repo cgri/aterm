@@ -49,6 +49,18 @@ const MAX_OPENED_TABS = 8
  */
 const REGISTER_GRACE_MS = 3000
 
+/**
+ * How long after a usage limit resets aterm leaves the conversation to Claude Code,
+ * which is meant to go on by itself and, when it does, does so within a minute.
+ */
+const LIMIT_GRACE_MS = 3 * 60_000
+/** How long the user has to have left a tab alone before aterm types into it. */
+const LIMIT_IDLE_MS = 2 * 60_000
+/** How often a tab held past its reset is looked at again while the user is busy in it. */
+const LIMIT_RETRY_MS = 60_000
+/** What aterm types into a conversation the limit was not lifted from. */
+const LIMIT_PROMPT = 'The usage limit has reset. Continue where you left off.'
+
 interface Pane {
   tab: TabState
   el: HTMLDivElement
@@ -114,6 +126,14 @@ interface Pane {
   /** Settled once the session has registered; cleared by every start. */
   registered: boolean
   startTimer?: ReturnType<typeof setTimeout>
+  /**
+   * The usage limit the conversation is held by resets then (ms), as the main process
+   * read it from the transcript; unset once anything answered after it.
+   */
+  limitResetsAt?: number
+  limitTimer?: ReturnType<typeof setTimeout>
+  /** When a key was last pressed with this tab in front. */
+  lastKeyAt?: number
   /** The terminal area, with any review over it, and the image strip beside it. */
   body: HTMLDivElement
   /** Made the first time a plan arrives for this tab. */
@@ -267,6 +287,17 @@ async function boot(): Promise<void> {
   api.text.onReview((review) => onTextReview(review))
   api.text.onClosed((reviewId) => onTextReviewClosed(reviewId))
   api.images.onImages(({ tabId, reset, images }) => onTabImages(tabId, images, reset))
+  api.limits.onLimit(({ tabId, resetsAt }) => onUsageLimit(tabId, resetsAt))
+  // Keys, not the terminal's input: xterm.js answers queries and reports focus through
+  // the same channel, which would make every tab look as if someone were typing in it.
+  document.addEventListener(
+    'keydown',
+    () => {
+      const pane = activePane()
+      if (pane) pane.lastKeyAt = Date.now()
+    },
+    true
+  )
   api.tabs.onOpen((request) => void answerTabRequest(request.requestId, openRequestedTab(request)))
   api.tabs.onClose((request) => void answerTabRequest(request.requestId, closeRequestedTab(request)))
 
@@ -1388,6 +1419,8 @@ function onExit(tabId: string, exitCode: number, killed: boolean): void {
   const pane = panes.get(tabId)
   if (!pane) return
   clearTimeout(pane.startTimer)
+  clearTimeout(pane.limitTimer)
+  pane.limitResetsAt = undefined
   pane.heldAtStart = false
   pane.status = 'exited'
   pane.exitCode = exitCode
@@ -1605,6 +1638,53 @@ function onTabImages(tabId: string, images: TranscriptImage[], reset: boolean): 
     pane.body.appendChild(pane.images.el)
   }
   pane.images.add(images, reset)
+}
+
+/* --------------------------------------------------------- Usage limits */
+
+/**
+ * A tab's conversation ran into a usage limit, or is no longer held by one. Claude Code
+ * is meant to go on by itself once the limit resets, but does not always; so when
+ * nothing has answered `LIMIT_GRACE_MS` after the reset, aterm types `LIMIT_PROMPT`
+ * into the prompt — once per limit, and only into a tab left alone (`continueAfterLimit`).
+ */
+function onUsageLimit(tabId: string, resetsAt: number | undefined): void {
+  const pane = panes.get(tabId)
+  if (!pane) return
+  clearTimeout(pane.limitTimer)
+  pane.limitResetsAt = resetsAt
+  if (resetsAt === undefined) return
+  pane.limitTimer = setTimeout(() => continueAfterLimit(pane, resetsAt), Math.max(0, resetsAt + LIMIT_GRACE_MS - Date.now()))
+}
+
+/**
+ * Types the prompt that takes the conversation up again, if nobody could mind. Not
+ * while the user is at it — a key in the last `LIMIT_IDLE_MS`, or anything on the
+ * prompt line, which the text would be appended to — and not while Claude Code shows
+ * a dialog or a review is open, where the Enter would answer something else. Such a
+ * tab is looked at again every `LIMIT_RETRY_MS` until the limit is lifted some other way.
+ */
+function continueAfterLimit(pane: Pane, resetsAt: number): void {
+  if (pane.limitResetsAt !== resetsAt || pane.status !== 'running' || !pane.view) return
+  const typed = pane.view.textBeforeCursor().replace(/^\s*[^\p{L}\p{N}\s"']?\s*/u, '')
+  const busy =
+    Date.now() - (pane.lastKeyAt ?? 0) < LIMIT_IDLE_MS ||
+    typed !== '' ||
+    pane.ptyState === 'working' ||
+    pane.sessionStatus === 'waiting' ||
+    pane.reviewId !== undefined ||
+    pane.textReviewId !== undefined
+  if (busy) {
+    pane.limitTimer = setTimeout(() => continueAfterLimit(pane, resetsAt), LIMIT_RETRY_MS)
+    return
+  }
+  pane.limitResetsAt = undefined
+  const tabId = pane.tab.id
+  api.pty.write(tabId, LIMIT_PROMPT)
+  // Apart, or Claude Code takes text and Enter for one paste and leaves the Enter in it.
+  setTimeout(() => {
+    if (pane.status === 'running') api.pty.write(tabId, '\r')
+  }, 300)
 }
 
 /* ---------------------------------------------------------- Plan review */
